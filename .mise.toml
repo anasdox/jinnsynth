@@ -1,0 +1,26 @@
+# mise pins toolchain + provides project tasks.
+# Run `mise install` once to install the pinned versions, then `mise run dev`.
+
+[tools]
+node = "20"
+pnpm = "10"
+
+[env]
+# Auto-load secrets from .env when entering the project (mise reads it).
+_.file = ".env"
+
+[tasks.setup]
+description = "Install dependencies"
+run = "pnpm install"
+
+[tasks.dev]
+description = "Run web (5173) + API proxy (3001)"
+run = "pnpm dev"
+
+[tasks.build]
+description = "Type-check + production build"
+run = "pnpm build"
+
+[tasks.check]
+description = "Svelte type check"
+run = "pnpm check"
