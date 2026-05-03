@@ -24,7 +24,13 @@
 // Header sub-command 0x10 = "send to edit buffer" (immediate audition).
 
 import type { Patch } from '../schema/patch';
-import { OSC_WAVEFORMS, type Oscillator } from '../schema/patch';
+import {
+  ARP_SPEEDS,
+  ARP_STEPS,
+  ARP_STYLES,
+  OSC_WAVEFORMS,
+  type Oscillator,
+} from '../schema/patch';
 
 export const MM2_HEADER = [0xF0, 0x00, 0x21, 0x22, 0x4D, 0x02, 0x03, 0x10] as const;
 export const MM2_END = 0xF7;
@@ -203,6 +209,23 @@ export const MM2_PARAMS: Record<string, MM2Param> = {
   m8s: { key: 'm8s', offset: 111, min: 0, max: 127 },
   m8d: { key: 'm8d', offset: 112, min: 0, max: 127 },
   m8a: { key: 'm8a', offset: 113, long: true, min: 29, max: 227, centre: 128, default: 128 },
+
+  // ── Arpeggiator (style/gate/speed at one offset block, latch/octs/length
+  //    + 16 step values at another)
+  ast: { key: 'ast', offset: 139, min: 0, max: 6 },          // style enum
+  agl: { key: 'agl', offset: 140, min: 0, max: 127, default: 64 },
+  asp: { key: 'asp', offset: 141, min: 0, max: 9 },          // speed enum (1/1..1/32)
+  ala: { key: 'ala', offset: 156, min: 0, max: 1 },          // latch off/on
+  aos: { key: 'aos', offset: 157, min: 0, max: 3 },          // octave spread (1..4 → 0..3)
+  ale: { key: 'ale', offset: 158, min: 0, max: 15 },         // pattern length (1..16 → 0..15)
+  a01: { key: 'a01', offset: 159, min: 0, max: 11 }, a02: { key: 'a02', offset: 160, min: 0, max: 11 },
+  a03: { key: 'a03', offset: 161, min: 0, max: 11 }, a04: { key: 'a04', offset: 162, min: 0, max: 11 },
+  a05: { key: 'a05', offset: 163, min: 0, max: 11 }, a06: { key: 'a06', offset: 164, min: 0, max: 11 },
+  a07: { key: 'a07', offset: 165, min: 0, max: 11 }, a08: { key: 'a08', offset: 166, min: 0, max: 11 },
+  a09: { key: 'a09', offset: 167, min: 0, max: 11 }, a10: { key: 'a10', offset: 168, min: 0, max: 11 },
+  a11: { key: 'a11', offset: 169, min: 0, max: 11 }, a12: { key: 'a12', offset: 170, min: 0, max: 11 },
+  a13: { key: 'a13', offset: 171, min: 0, max: 11 }, a14: { key: 'a14', offset: 172, min: 0, max: 11 },
+  a15: { key: 'a15', offset: 173, min: 0, max: 11 }, a16: { key: 'a16', offset: 174, min: 0, max: 11 },
 };
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -390,6 +413,22 @@ export function encodeProgram(patch: Patch): Uint8Array {
     // amount: bipolar (-64..63), byte = amount + centre(128)
     writeParam(packet, MM2_PARAMS[`m${i}a`], slot.amount);
   });
+
+  // ── Arpeggiator (only if the LLM included a block) ─────────────────────
+  // Each enum is in device byte order, so indexOf gives us the byte value.
+  if (patch.arpeggiator) {
+    const a = patch.arpeggiator;
+    writeParam(packet, MM2_PARAMS.ast, ARP_STYLES.indexOf(a.style));
+    writeParam(packet, MM2_PARAMS.agl, a.gate);
+    writeParam(packet, MM2_PARAMS.asp, ARP_SPEEDS.indexOf(a.speed));
+    writeParam(packet, MM2_PARAMS.ala, a.latch ? 1 : 0);
+    writeParam(packet, MM2_PARAMS.aos, a.octaves - 1);            // user 1..4 → byte 0..3
+    writeParam(packet, MM2_PARAMS.ale, a.pattern_length - 1);     // user 1..16 → byte 0..15
+    a.steps.slice(0, 16).forEach((step, idx) => {
+      const key = `a${(idx + 1).toString().padStart(2, '0')}`;
+      writeParam(packet, MM2_PARAMS[key], ARP_STEPS.indexOf(step));
+    });
+  }
 
   return packet;
 }

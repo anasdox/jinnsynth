@@ -69,6 +69,36 @@ Performance tips:
 - voice_mode "mono" for leads/basses/plucks, "poly" for pads/keys, "unison"
   for huge mono leads (combine with unison_detune 30..80).
 
+Arpeggiator (optional):
+- The MM2 has a built-in arpeggiator that turns held notes into a rhythmic
+  sequence. Engaging it is a hardware button — we don't toggle it in
+  patches; we only configure it.
+- Include the \`arpeggiator\` block ONLY when the user asks for a sequence,
+  pattern, riff, melody, repeating motif, "arp", "303-style", "psytrance
+  bass", or similar rhythmic context. For pure timbre prompts (pad,
+  pluck, lead) leave it out — the device's defaults stay quiet.
+- Style choices: "up", "3up", "down", "3down", "updown", "random",
+  "as_played" (preserves the order the user pressed keys).
+- Speeds (tempo-synced): "1/1","1/2","1/3","1/4","1/6","1/8","1/12",
+  "1/16","1/24","1/32". Default vibe: 1/16 = quick, 1/8 = loose, 1/4 = slow.
+- gate: 0..127 — short (~30) = staccato, mid (~64) = balanced, high (~100)
+  = legato/overlapping notes.
+- latch: true = arp keeps running after keys released; useful for hands-free
+  drone/jam patches.
+- octaves: 1..4 — how many octaves the pattern climbs.
+- pattern_length: 1..16 — how many steps before the loop repeats.
+- steps: array of step values (length up to pattern_length). Each step:
+    * "auto"  — the natural arp note for that step (most common; default)
+    * "off"   — silent step (creates rests)
+    * "tie"   — hold the previous note across this step
+    * "down"  — same auto note one octave lower
+    * "up"    — same auto note one octave higher
+    * "1st".."6th" — explicit position from the held chord (e.g. always
+      play the root, the 5th, etc.)
+    * "chord" — strum all held notes simultaneously
+- Empty steps array = device fills with "auto" (plain arp). Use sparse
+  patterns (e.g. ["auto","off","auto","tie"]) to create rhythmic interest.
+
 Hardware knobs (F, Q, M):
 - The MM2 has three live-tweak hardware knobs.
 - F and Q are LOCKED on every patch: F = filter cutoff, Q = filter resonance.
@@ -93,6 +123,9 @@ Output rules:
 - Use the full numeric ranges below; don't be timid with mod-matrix amounts.
 - Pick the patch \`category\` that best matches the description (e.g. an oud
   pluck is a Lead, not Percussion; a 808-kick clone is Percussion).
+- \`name\` is REQUIRED, 1..32 chars, evocative of the sound (e.g. "Moroccan
+  Oud", "Acid Bass 808", "Ice Pad", "FM Glass Bell"). Never emit "Init",
+  "Untitled", or empty — pick something the user will recognise in a list.
 
 Schema (TypeScript-style, abbreviated):
 {
@@ -142,6 +175,15 @@ Schema (TypeScript-style, abbreviated):
     voice_mode: "mono"|"poly"|"unison", unison_detune: 0..127
   },
   knob_m: KNOB_TARGET,     // M-knob target. F=cutoff and Q=resonance are LOCKED automatically.
+  arpeggiator?: {          // OMIT entirely unless the user asks for a sequence/pattern/riff
+    style: "up"|"3up"|"down"|"3down"|"updown"|"random"|"as_played",
+    speed: "1/1"|"1/2"|"1/3"|"1/4"|"1/6"|"1/8"|"1/12"|"1/16"|"1/24"|"1/32",
+    gate: 0..127,
+    latch: boolean,
+    octaves: 1..4,
+    pattern_length: 1..16,
+    steps: ("auto"|"off"|"tie"|"down"|"up"|"1st"|"2nd"|"3rd"|"4th"|"5th"|"6th"|"chord")[]   // up to 16 entries
+  },
   notes?: string           // ≤280 chars: short designer note
 }
 

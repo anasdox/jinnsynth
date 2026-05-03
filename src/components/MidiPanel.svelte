@@ -49,6 +49,13 @@
   let msgCount = 0;
   let lastMsgKind = '';
 
+  // Send-button feedback: brief in-flight state + an animated "just sent"
+  // banner that fades after a couple of seconds so the user has clear
+  // confirmation without permanent UI clutter.
+  let sending: 'sysex' | 'nrpn' | null = null;
+  let justSent = false;
+  let justSentTimer: ReturnType<typeof setTimeout> | null = null;
+
   let presets: StoredPreset[] = [];
   let presetName = '';
   let unsubConnection: (() => void) | null = null;
@@ -149,12 +156,20 @@
   }
 
   async function send(mode: 'sysex' | 'nrpn' = 'sysex') {
+    if (sending) return;
     midiError = '';
-    lastReport = null;
+    sending = mode;
+    justSent = false;
+    if (justSentTimer) clearTimeout(justSentTimer);
     try {
       lastReport = mode === 'sysex' ? await sendPatchAsSysEx(patch) : await sendPatchAsNRPN(patch);
+      justSent = true;
+      justSentTimer = setTimeout(() => { justSent = false; }, 2500);
     } catch (e) {
       midiError = (e as Error).message;
+      lastReport = null;
+    } finally {
+      sending = null;
     }
   }
 
@@ -191,6 +206,7 @@
   onDestroy(() => {
     unsubConnection?.();
     unsubActivity?.();
+    if (justSentTimer) clearTimeout(justSentTimer);
   });
 
   // ── Status presentation ────────────────────────────────────────────────────
@@ -227,11 +243,24 @@
         <option value={o.id}>{o.name}{o.manufacturer ? ` · ${o.manufacturer}` : ''}</option>
       {/each}
     </select>
-    <button class="primary" on:click={() => send('sysex')} disabled={!selectedOutputId}>
-      Send (SysEx dump)
+    <button
+      class="primary send-btn"
+      class:sending={sending === 'sysex'}
+      class:flash={justSent && lastReport?.mode === 'sysex'}
+      on:click={() => send('sysex')}
+      disabled={!selectedOutputId || sending !== null}
+    >
+      {#if sending === 'sysex'}Sending…{:else if justSent && lastReport?.mode === 'sysex'}✓ Sent{:else}Send (SysEx dump){/if}
     </button>
-    <button on:click={() => send('nrpn')} disabled={!selectedOutputId} title="Live-edit per-parameter NRPN">
-      NRPN
+    <button
+      class="send-btn"
+      class:sending={sending === 'nrpn'}
+      class:flash={justSent && lastReport?.mode === 'nrpn'}
+      on:click={() => send('nrpn')}
+      disabled={!selectedOutputId || sending !== null}
+      title="Live-edit per-parameter NRPN"
+    >
+      {#if sending === 'nrpn'}Sending…{:else if justSent && lastReport?.mode === 'nrpn'}✓ Sent{:else}NRPN{/if}
     </button>
   </div>
 
@@ -249,12 +278,21 @@
   </div>
 
   {#if midiError}
-    <p class="warn small">{midiError}</p>
-  {/if}
-
-  {#if lastReport}
-    <div class="row">
-      <span class="tag">→ {lastReport.outputName}</span>
+    <div class="send-banner err">
+      <strong>✗ Send failed</strong>
+      <span class="muted small">{midiError}</span>
+    </div>
+  {:else if justSent && lastReport}
+    <div class="send-banner ok">
+      <strong>✓ Sent to {lastReport.outputName}</strong>
+      <span class="muted small">
+        {lastReport.mode === 'sysex' ? `${lastReport.bytes} bytes — SysEx program dump` : `${lastReport.sent.length} param${lastReport.sent.length === 1 ? '' : 's'} via NRPN`}
+        {#if lastReport.skipped.length}· {lastReport.skipped.length} skipped{/if}
+      </span>
+    </div>
+  {:else if lastReport}
+    <div class="row small muted">
+      <span class="tag">last send → {lastReport.outputName}</span>
       <span class="tag">{lastReport.mode}</span>
       {#if lastReport.bytes}
         <span class="tag">{lastReport.bytes} bytes</span>
@@ -312,5 +350,50 @@
   @keyframes pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.45; }
+  }
+
+  /* Send-button feedback states */
+  .send-btn { transition: background 0.15s, transform 0.1s, box-shadow 0.25s; }
+  .send-btn.sending { opacity: 0.85; cursor: progress; }
+  .send-btn.sending::after {
+    content: '';
+    display: inline-block;
+    width: 8px; height: 8px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: pulse 0.8s infinite;
+    vertical-align: middle;
+  }
+  .send-btn.flash {
+    background: #6ab06a !important;
+    color: #0e0f12 !important;
+    border-color: #6ab06a !important;
+    box-shadow: 0 0 12px rgba(106, 176, 106, 0.6);
+  }
+
+  /* Confirmation / error banner shown right after Send */
+  .send-banner {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    animation: banner-in 0.18s ease-out;
+  }
+  .send-banner.ok {
+    background: rgba(106, 176, 106, 0.12);
+    border-color: rgba(106, 176, 106, 0.45);
+    color: #d8f0d8;
+  }
+  .send-banner.err {
+    background: rgba(217, 106, 74, 0.12);
+    border-color: rgba(217, 106, 74, 0.45);
+    color: #f5d4cc;
+  }
+  @keyframes banner-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to   { opacity: 1; transform: translateY(0); }
   }
 </style>

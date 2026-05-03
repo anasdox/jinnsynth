@@ -30,6 +30,12 @@ function coerce(raw: unknown): unknown {
   if (!isPlainObject(raw)) return raw;
   const p: Record<string, unknown> = { ...raw };
 
+  // Name is mandatory. Trim it, cap to 32 chars, and fall back if blank —
+  // never let an empty/whitespace string reach Zod (it would fail validation
+  // and we'd lose every other parameter the LLM produced).
+  const rawName = typeof p.name === 'string' ? p.name.trim() : '';
+  p.name = (rawName || 'Untitled Patch').slice(0, 32);
+
   const oscs = (p.oscillators as Array<Record<string, unknown>> | undefined) ?? [];
   p.oscillators = oscs.map((o, i) => ({
     id: typeof o.id === 'number' ? o.id : i + 1,
@@ -93,6 +99,25 @@ function coerce(raw: unknown): unknown {
   // M-knob target — F and Q are locked at the encoder. Drop unknown values
   // so Zod's default ("mod_knob") kicks in.
   if (typeof p.knob_m !== 'string') delete p.knob_m;
+
+  // Arpeggiator: optional. If present, scrub bad values; otherwise leave it
+  // out so the encoder writes nothing and the device's init defaults stay.
+  if (isPlainObject(p.arpeggiator)) {
+    const a = p.arpeggiator as Record<string, unknown>;
+    const scrubbed: Record<string, unknown> = {};
+    if (typeof a.style === 'string') scrubbed.style = a.style;
+    if (typeof a.speed === 'string') scrubbed.speed = a.speed;
+    if (a.gate !== undefined) scrubbed.gate = clamp(Number(a.gate), 0, 127);
+    if (typeof a.latch === 'boolean') scrubbed.latch = a.latch;
+    if (a.octaves !== undefined) scrubbed.octaves = clamp(Number(a.octaves), 1, 4);
+    if (a.pattern_length !== undefined) scrubbed.pattern_length = clamp(Number(a.pattern_length), 1, 16);
+    if (Array.isArray(a.steps)) {
+      scrubbed.steps = a.steps.slice(0, 16).map((s) => (typeof s === 'string' ? s : 'auto'));
+    }
+    p.arpeggiator = scrubbed;
+  } else if (p.arpeggiator !== undefined) {
+    delete p.arpeggiator;
+  }
 
   return p;
 }
